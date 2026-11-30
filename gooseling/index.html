@@ -179,6 +179,13 @@
                 btn.classList.toggle("active", isActive);
                 if (isActive) btn.classList.remove("unread");
             });
+
+            const activePage = document.getElementById(tabId);
+            if (activePage) {
+                activePage.querySelectorAll(".message-containers").forEach(box => {
+                    if (box.dataset.pinBottom !== "0") box.scrollTop = box.scrollHeight;
+                });
+            }
         }
 
         function selectDefaultChatbox() {
@@ -1495,6 +1502,11 @@
         }
 
         function renderChat(chat, container, data) {
+            const hadHeight = container.clientHeight > 0;
+            const wasAtBottom = !hadHeight
+                ? container.dataset.pinBottom !== "0"
+                : container.scrollHeight - container.scrollTop - container.clientHeight < 40;
+            const previousTop = container.scrollTop;
             container.innerHTML = "";
 
             const nowTime = Date.now();
@@ -1608,9 +1620,10 @@
                 }
             });
 
-            const displaySections = [...sections].reverse();
+            const displaySections = sections;
 
             let lastHeaderDate = "";
+            let currentGroup = null;
 
             const getDateHeaderString = (post) => {
                 const msgDateObj = post.timestamp ? new Date(post.timestamp) : new Date();
@@ -1633,7 +1646,14 @@
 
                 lastHeaderDate = dateHeaderString;
 
+                currentGroup = document.createElement("div");
+                currentGroup.className = "date-group";
+                container.appendChild(currentGroup);
+
                 const headerDiv = document.createElement("div");
+                headerDiv.style.position = "sticky";
+                headerDiv.style.top = "0";
+                headerDiv.style.zIndex = "5";
                 headerDiv.style.fontWeight = "bold";
                 headerDiv.className = "bubble-bubble";
                 headerDiv.style.textAlign = "center";
@@ -1653,26 +1673,28 @@
                 headerDiv.textContent = `𓅬 ${dateHeaderString} 𓅬`;
                 headerDiv.style.userSelect = "none";
 
-                container.appendChild(headerDiv);
+                currentGroup.appendChild(headerDiv);
             };
+
+            const groupTarget = () => currentGroup || container;
 
             displaySections.forEach(section => {
                 if (!section.header) {
-                    const messages = [...section.messages].reverse();
+                    const messages = section.messages;
 
                     messages.forEach(post => {
                         if (post.hiddenHeaderCommand) {
                             const hiddenDiv = buildHiddenCommand(post, chat);
 
                             if (hiddenDiv) {
-                                container.appendChild(hiddenDiv);
+                                groupTarget().appendChild(hiddenDiv);
                             }
 
                             return;
                         }
 
                         appendDateHeader(post);
-                        container.appendChild(buildMessage(post, chat));
+                        groupTarget().appendChild(buildMessage(post, chat));
                     });
 
                     return;
@@ -1725,7 +1747,7 @@
                 manualHeaderRow.appendChild(manualHeader);
                 announcementWrapper.appendChild(manualHeaderRow);
 
-                const messages = [...section.messages].reverse();
+                const messages = section.messages;
 
                 messages.forEach(post => {
                     lastHeaderDate = getDateHeaderString(post);
@@ -1752,8 +1774,16 @@
                 bottomSeparator.style.margin = "8px 0";
 
                 announcementWrapper.appendChild(bottomSeparator);
-                container.appendChild(announcementWrapper);
+                groupTarget().appendChild(announcementWrapper);
             });
+
+            if (wasAtBottom) {
+                container.scrollTop = container.scrollHeight;
+                container.dataset.pinBottom = "1";
+            } else {
+                container.scrollTop = previousTop;
+                container.dataset.pinBottom = "0";
+            }
         }
 
         async function loadChat(key, isInitialLoad = false) {
@@ -2373,7 +2403,10 @@
 
             const container = document.getElementById(chat.containerId);
 
-            if (container) container.scrollTop = 0;
+            if (container) {
+                container.scrollTop = container.scrollHeight;
+                container.dataset.pinBottom = "1";
+            }
         }
 
         function bindChatForm(chat) {
@@ -5560,8 +5593,13 @@
 })();
 </script>
     <style>
+    .gw-menu {
+        position: absolute; top: 8px; left: 12px; z-index: 5;
+        display: flex; flex-direction: column; align-items: flex-start; gap: 2px;
+        list-style: none; margin: 0; padding: 0;
+    }
     .gw-open {
-        position: absolute !important; top: 8px; left: 12px; z-index: 5;
+        position: relative !important; display: block; text-align: left;
         margin: 0 !important; padding: 2px 9px !important;
         border: none !important; border-radius: 10px !important;
         background: rgba(255, 255, 255, 0) !important; box-shadow: none !important;
@@ -5612,6 +5650,12 @@
               transition: background-color .35s ease, box-shadow .35s ease, text-shadow .3s ease; }
     .gw-tab:hover { background: #ccc; }
     .gw-tab.gw-sel { background: gainsboro; text-shadow: 0 0 1px #fff; box-shadow: inset 0 -4px 0 darkorange; }
+    .gw-arrow, .np-arrow { flex: none; width: 28px; padding: 0; border: none; background: #d3cece; color: #111 !important;
+               font-size: 16px; font-weight: bold; line-height: 1; transition: background-color .3s ease, opacity .3s ease; }
+    .gw-arrow:hover:not(:disabled), .np-arrow:hover:not(:disabled) { background: #ccc; }
+    .gw-arrow:disabled, .np-arrow:disabled { opacity: .35; cursor: default !important; }
+    .gw-left, .np-left { border-right: 1px solid #ccc; }
+    .gw-right, .np-right { border-left: 1px solid #ccc; }
     .gw-mini { flex: none; width: 36px; border: none; background: rgb(181, 31, 14); color: whitesmoke !important; font-size: 16px;
                transition: background-color .3s ease, color .3s ease; }
     .gw-mini:hover { background: rgb(231, 52, 20); color: #ddd !important; }
@@ -5682,6 +5726,91 @@
     @media (prefers-reduced-motion: reduce) {
         .gw-layer, .gw-layer.gw-on, .gw-open, .gw-tip { transition: none !important; }
     }
+
+    /* ======== Shared Notepad ======== */
+    /* reuses .gw-open for the faded "✎ draw" look; both buttons live in .gw-menu (a plain vertical list) */
+
+    .np-layer {
+        position: absolute; inset: 0; z-index: 50; min-height: 340px; box-sizing: border-box;
+        display: flex; flex-direction: column; background: #fff; color: #222; text-align: left;
+        opacity: 0; visibility: hidden; pointer-events: none; transform: scale(.97); filter: blur(4px);
+        transition: opacity .35s ease, transform .35s ease, filter .35s ease, visibility 0s linear .35s;
+    }
+    .np-layer.np-on {
+        opacity: 1; visibility: visible; pointer-events: auto; transform: none; filter: none;
+        transition: opacity .35s ease, transform .35s ease, filter .35s ease, visibility 0s;
+    }
+    .np-layer button { font: inherit; margin: 0; box-sizing: border-box; cursor: url('/assets/cursors/pointer.png'), pointer; }
+
+    .np-head { position: relative; flex: none; text-align: center; padding: 8px 90px 6px;
+               border-bottom: 4px double #111; user-select: none; }
+    .np-head h2 { margin: 0 !important; padding: 0 !important; font-size: 21px !important; line-height: 1.15;
+                  color: #111 !important; text-shadow: 0 0 1px #000; }
+    .np-head h4 { margin: 2px 0 0 !important; padding: 0 !important; font-size: 14px !important; line-height: 1.2;
+                  font-weight: normal !important; color: #444 !important; }
+    .np-back { position: absolute; left: 8px; top: calc(50% - 16px); padding: 6px 12px; border: none; border-radius: 7px;
+               background: steelblue; color: #eee; font-size: 15px; box-shadow: 0 4px 10px rgba(51,51,51,.5);
+               transition: background-color .3s ease, color .3s ease, transform .2s ease; }
+    .np-back:hover { background: rgb(126, 179, 223); color: #222; }
+    .np-back:active { transform: translateY(1px); }
+
+    .np-tools { flex: none; display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+                padding: 6px 10px; background: #e2dddd; border-bottom: 1px solid #ccc; }
+    .np-group { display: flex; align-items: center; gap: 6px; }
+    .np-sep { width: 1px; height: 22px; background: #b5b0b0; }
+    .np-fmt { width: 30px; height: 30px; padding: 0; border: none; border-radius: 7px; background: #fff; color: #222;
+              font-size: 16px; line-height: 1; box-shadow: 0 2px 5px rgba(51,51,51,.35);
+              transition: background-color .3s ease, box-shadow .3s ease, transform .2s ease; }
+    .np-fmt:hover { background: #f1f1f1; }
+    .np-fmt.np-act { background: gainsboro; box-shadow: 0 0 0 2px darkorange; }
+    .np-fmt[data-cmd="bold"] { font-weight: bold; }
+    .np-fmt[data-cmd="italic"] { font-style: italic; }
+    .np-fmt[data-cmd="underline"] { text-decoration: underline; }
+    .np-layer .np-sw, .np-tools input[type=color] {
+        width: 24px !important; height: 24px !important; min-width: 24px !important; padding: 0 !important; margin: 0 !important;
+        flex: none; border: 2px solid #fff !important; border-radius: 50% !important; box-shadow: 0 0 0 1px #777;
+        line-height: 0; font-size: 0 !important; display: block !important; transition: transform .25s ease;
+    }
+    .np-tools input[type=color] { -webkit-appearance: none; appearance: none; background: none; cursor: pointer; overflow: hidden; }
+    .np-tools input[type=color]::-webkit-color-swatch-wrapper { padding: 0; }
+    .np-tools input[type=color]::-webkit-color-swatch { border: none; border-radius: 50%; }
+    .np-tools input[type=color]::-moz-color-swatch { border: none; border-radius: 50%; }
+    .np-layer .np-sw:hover, .np-tools input[type=color]:hover { transform: scale(1.15); }
+    .np-clear { margin-left: auto; padding: 6px 12px; border: none; border-radius: 7px; background: #75baa1; color: #222;
+                font-size: 15px; box-shadow: 0 4px 10px rgba(51,51,51,.5); transition: background-color .3s ease, color .3s ease; }
+    .np-clear:hover { background: #498a72; color: #fff; }
+
+    .np-stage { flex: 1; min-height: 0; display: flex; justify-content: center; background: gainsboro;
+                padding: 12px; box-sizing: border-box; overflow: hidden; }
+    .np-page {
+        width: 100%; max-width: 820px; box-sizing: border-box; overflow-y: auto; outline: none;
+        padding: 7px 24px 7px 64px; font-size: 17px; line-height: 28px; color: #222;
+        word-wrap: break-word; overflow-wrap: anywhere;
+        box-shadow: 6px 6px rgba(51, 51, 51, .5);
+        background-color: #fffef5;
+        background-image:
+            linear-gradient(to right, transparent 48px, rgba(214,69,69,.55) 48px, rgba(214,69,69,.55) 50px, transparent 50px),
+            repeating-linear-gradient(to bottom, transparent 0, transparent 27px, rgba(70,130,180,.35) 27px, rgba(70,130,180,.35) 28px);
+        background-position: 0 0, 0 7px;
+        background-attachment: local;
+    }
+    .np-page.np-blank::before { content: attr(data-placeholder); color: #999; pointer-events: none; }
+    .np-status { flex: none; font-size: 11px; color: #444; user-select: none; background: gainsboro; padding: 3px; text-align: center; }
+
+    .np-tabsrow { flex: none; display: flex; align-items: stretch; background: #e2dddd; border-bottom: 1px solid #ccc; }
+    .np-tabs { flex: 1; min-width: 0; display: flex; overflow-x: auto; scrollbar-width: none; }
+    .np-tabs::-webkit-scrollbar { display: none; }
+    .np-tab { flex: none; padding: 7px 16px; border: none; border-right: 1px solid #ccc; background: transparent;
+              color: #111; font-size: 14px; white-space: nowrap;
+              transition: background-color .35s ease, box-shadow .35s ease, text-shadow .3s ease; }
+    .np-tab:hover { background: #ccc; }
+    .np-tab.np-sel { background: gainsboro; text-shadow: 0 0 1px #fff; box-shadow: inset 0 -4px 0 darkorange; }
+    .np-mini { flex: none; width: 36px; border: none; background: rgb(181, 31, 14); color: whitesmoke !important; font-size: 16px;
+               transition: background-color .3s ease, color .3s ease; }
+    .np-mini:hover { background: rgb(231, 52, 20); color: #ddd !important; }
+    .np-mini + .np-mini { border-left: 4px solid rgba(255, 255, 255, 0.1) !important; }
+
+    @media (prefers-reduced-motion: reduce) { .np-layer, .np-layer.np-on { transition: none !important; } }
 </style>
 
 <script>
@@ -5702,6 +5831,25 @@
   };
   const hueOf = name => { let h = 0; for (const ch of String(name)) h = (h * 31 + ch.charCodeAt(0)) >>> 0; return h % 360; };
 
+  function menuOf(el) {
+    let m = el.querySelector(':scope > .gw-menu');
+    if (!m) { m = document.createElement('div'); m.className = 'gw-menu'; el.appendChild(m); }
+    return m;
+  }
+  function tabScroller(tabsEl, left, right) {
+    const step = () => Math.max(80, tabsEl.clientWidth * 0.6);
+    const update = () => {
+      const max = tabsEl.scrollWidth - tabsEl.clientWidth;
+      left.disabled = tabsEl.scrollLeft <= 1;
+      right.disabled = tabsEl.scrollLeft >= max - 1;
+    };
+    left.onclick = () => tabsEl.scrollBy({ left: -step(), behavior: 'smooth' });
+    right.onclick = () => tabsEl.scrollBy({ left: step(), behavior: 'smooth' });
+    tabsEl.addEventListener('scroll', update, { passive: true });
+    new ResizeObserver(update).observe(tabsEl);
+    return update;
+  }
+
   function modal(o) {
     return new Promise(resolve => {
       const ov = document.createElement('div');
@@ -5714,6 +5862,7 @@
         '<div class="edit-modal-buttons"><button type="button" class="gw-m-cancel">Cancel</button>' +
         '<button type="button" class="gw-m-ok"></button></div></div>';
       ov.querySelector('h2').textContent = o.title;
+      ov.querySelector('.modal-disclaimer-fine').textContent = o.label || 'Whiteboard';
       ov.querySelector('p').textContent = o.text || '';
       ov.querySelector('.gw-m-ok').textContent = o.ok || 'OK';
       const input = ov.querySelector('input');
@@ -5735,7 +5884,7 @@
 
   function attach(el) {
     if (el.__gw) {
-      if (!el.contains(el.__gw.layer)) { el.appendChild(el.__gw.layer); el.appendChild(el.__gw.btn); }
+      if (!el.contains(el.__gw.layer)) { el.appendChild(el.__gw.layer); menuOf(el).appendChild(el.__gw.btn); }
       return;
     }
     if (getComputedStyle(el).position === 'static') el.style.position = 'relative';
@@ -5754,7 +5903,7 @@
     layer.className = 'gw-layer';
     layer.innerHTML =
       '<div class="gw-head"><button type="button" class="gw-btn gw-back">← Back to Chatbox</button><h2></h2><h4></h4></div>' +
-      '<div class="gw-tabsrow"><div class="gw-tabs"></div>' +
+      '<div class="gw-tabsrow"><button type="button" class="gw-arrow gw-left" title="Scroll tabs left">&lt;</button><div class="gw-tabs"></div><button type="button" class="gw-arrow gw-right" title="Scroll tabs right">&gt;</button>' +
       '<button type="button" class="gw-mini gw-rename" title="Rename this whiteboard">✎</button>' +
       '<button type="button" class="gw-mini gw-add" title="New whiteboard">+</button></div>' +
       '<div class="gw-stage"><canvas width="' + W + '" height="' + H + '"></canvas><div class="gw-cursors"></div></div>' +
@@ -5762,11 +5911,12 @@
       '<div class="gw-sep"></div><div class="gw-group gw-pens"></div>' +
       '<button type="button" class="gw-eraser">Eraser</button>' +
       '<button type="button" class="gw-clear">Clear</button></div><span class="gw-status">Hold on a goose...</span>';
-    el.appendChild(btn); el.appendChild(layer);
+    menuOf(el).appendChild(btn); el.appendChild(layer);
     el.__gw = { layer, btn };
 
     const $ = s => layer.querySelector(s);
     const tabsEl = $('.gw-tabs'), stage = $('.gw-stage'), cv = $('canvas'), ctx = cv.getContext('2d');
+    const updTabs = tabScroller(tabsEl, $('.gw-left'), $('.gw-right'));
     const statusEl = $('.gw-status'), eraserEl = $('.gw-eraser'), customEl = $('input[type=color]');
     const h2 = $('.gw-head h2'), h4 = $('.gw-head h4');
     const curLayer = $('.gw-cursors'), tips = {};
@@ -5808,6 +5958,7 @@
       });
       const sel = tabsEl.querySelector('.gw-sel');
       if (sel) sel.scrollIntoView({ inline: 'nearest', block: 'nearest' });
+      updTabs();
       renderHead();
     }
     const cleanName = (s, fallback) => (s || '').trim().slice(0, 40) || fallback;
@@ -5993,7 +6144,337 @@
     };
   }
 
-  function scan() { document.querySelectorAll(CHATBOX_SELECTOR).forEach(attach); }
+  
+  const NP_URL = 'https://script.google.com/macros/s/AKfycbzAYjtHPyd8BrnBebGG91S4zzPD008kKNnm-Vwp9Mqfrinf9YXXWBCzu52PguzXXvuXfQ/exec';
+
+  const SYNCED = /^https:\/\/script\.google\.com\//.test(NP_URL);
+  const ALLOWED = new Set(['B', 'STRONG', 'I', 'EM', 'U', 'FONT', 'DIV', 'P', 'BR']);
+  const POLL_MS = 1200, PUSH_DELAY = 700, TYPING_GRACE = 1500;
+  const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+  function clean(html) { // basically clears stuff
+    const parser = new DOMParser().parseFromString(html || '', 'text/html');
+    const out = document.createElement('div');
+    (function walk(src, dst) {
+      src.childNodes.forEach(n => {
+        if (n.nodeType === 3) dst.appendChild(document.createTextNode(n.nodeValue));
+        else if (n.nodeType === 1) {
+          if (!ALLOWED.has(n.tagName)) return walk(n, dst);
+          const c = document.createElement(n.tagName.toLowerCase());
+          if (n.tagName === 'FONT') {
+            const col = n.getAttribute('color');
+            if (col && /^(#[0-9a-f]{3,8}|[a-z]+)$/i.test(col)) c.setAttribute('color', col);
+          }
+          if (n.tagName !== 'BR') walk(n, c);
+          dst.appendChild(c);
+        }
+      });
+    })(parser.body, out);
+    return out.innerHTML;
+  }
+
+  // everything below this i stole from a template!! credits to the people at codepen 
+
+  function offsetsOf(root) {
+    const s = getSelection();
+    if (!s.rangeCount || !root.contains(s.anchorNode)) return null;
+    const r = s.getRangeAt(0), pre = document.createRange();
+    pre.selectNodeContents(root); pre.setEnd(r.startContainer, r.startOffset);
+    const a = pre.toString().length;
+    return [a, a + r.toString().length];
+  }
+
+  function restoreOffsets(root, off) {
+    const [a, b] = off, r = document.createRange();
+    let pos = 0, sN = null, sO = 0, eN = null, eO = 0, n;
+    const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT); // i don't know how this works fully i think you inspect nodes in the dom with it anyway this thing is MAGIC
+    while ((n = w.nextNode())) {
+      const len = n.nodeValue.length; 
+      if (!sN && a <= pos + len) { sN = n; sO = a - pos; }
+      if (!eN && b <= pos + len) { eN = n; eO = b - pos; break; }
+      pos += len;
+    }
+    if (!sN) { r.selectNodeContents(root); r.collapse(false); }
+    else {
+      r.setStart(sN, sO);
+      if (eN) r.setEnd(eN, eO); else r.setEnd(root, root.childNodes.length);
+    }
+    const s = getSelection(); s.removeAllRanges(); s.addRange(r);
+  }
+
+  function attachNotes(el) {
+    if (el.__np) {
+      if (!el.contains(el.__np.layer)) { el.appendChild(el.__np.layer); menuOf(el).appendChild(el.__np.btn); }
+      return;
+    }
+    if (getComputedStyle(el).position === 'static') el.style.position = 'relative';
+
+    // this wasn't stolen thoguh 
+    const CHAT = chatIdOf(el);
+    const keyOf = id => 'np-notes:' + CHAT + ':' + id;
+    const btn = document.createElement('button');
+    btn.className = 'gw-open np-open'; btn.type = 'button';
+    btn.textContent = '✐ notes'; btn.title = 'Open custom notepads...';
+
+    const layer = document.createElement('div');
+    layer.className = 'np-layer';
+    layer.innerHTML =
+      '<div class="np-head"><button type="button" class="np-back">← Back to Chatbox</button><h2></h2><h4></h4></div>' +
+      '<div class="np-tabsrow"><button type="button" class="np-arrow np-left" title="Scroll tabs left">&lt;</button><div class="np-tabs"></div><button type="button" class="np-arrow np-right" title="Scroll tabs right">&gt;</button>' +
+        '<button type="button" class="np-mini np-rename" title="Rename this notepad">✎</button>' +
+        '<button type="button" class="np-mini np-del" title="Delete this notepad">×</button>' +
+        '<button type="button" class="np-mini np-add" title="New notepad">+</button></div>' +
+      '<div class="np-tools">' +
+        '<div class="np-group">' +
+          '<button type="button" class="np-fmt" data-cmd="bold" title="Bold (Ctrl+B)">B</button>' +
+          '<button type="button" class="np-fmt" data-cmd="italic" title="Italic (Ctrl+I)">I</button>' +
+          '<button type="button" class="np-fmt" data-cmd="underline" title="Underline (Ctrl+U)">U</button>' +
+        '</div><div class="np-sep"></div>' +
+        '<div class="np-group np-sws"></div>' +
+        '<input type="color" value="#222222" title="Custom text color you fucking 2oose?"> <!-- bro was so proud of frydggtgself -->' +
+        '<button type="button" class="np-clear">Clear</button>' +
+      '</div>' +
+      '<div class="np-stage"><div class="np-page np-blank" contenteditable="true" spellcheck="true" data-placeholder=""></div></div> <!--- the template decided to add data placeholders imo it looks like a slug ---> ' +
+      '<span class="np-status"></span>';
+    menuOf(el).appendChild(btn); el.appendChild(layer);
+    el.__np = { layer, btn };
+
+    const $ = s => layer.querySelector(s);
+    const page = $('.np-page'), status = $('.np-status'), customEl = $('input[type=color]');
+    const tabsEl = $('.np-tabs'), h2 = $('.np-head h2'), h4 = $('.np-head h4'), delBtn = $('.np-del');
+    const updTabs = tabScroller(tabsEl, $('.np-left'), $('.np-right'));
+    if (!SYNCED) $('.np-tabsrow').style.display = 'none';
+
+    let notes = [{ id: 'main', name: 'Notes' }], cur = 'main', listSig = '';
+    let ver = -1, dirty = false, lastTyped = 0, sending = false, blocked = false;
+    let open = false, loop = 0, pushTimer = 0, savedRange = null, caretFresh = false;
+
+    // like an <input>: put the caret after the last character instead of at the start
+    const focusEnd = () => {
+      page.focus();
+      const r = document.createRange();
+      r.selectNodeContents(page); r.collapse(false);
+      const s = getSelection(); s.removeAllRanges(); s.addRange(r);
+      page.scrollTop = page.scrollHeight;
+    };
+    ['keydown', 'mousedown', 'touchstart', 'input'].forEach(ev => page.addEventListener(ev, () => { caretFresh = false; }));
+
+    const post = body => fetch(NP_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify(Object.assign({ chat: CHAT, u: getName(), cid: me }, body))
+    }).then(r => r.json());
+
+    const blank = () => page.classList.toggle('np-blank', !page.textContent.trim());
+    const saveLocal = () => { try { localStorage.setItem(keyOf(cur), clean(page.innerHTML)); } catch (e) {} };
+    const loadLocal = () => { let h = ''; try { h = localStorage.getItem(keyOf(cur)) || ''; } catch (e) {} page.innerHTML = clean(h); blank(); };
+    const nameOf = id => (notes.find(n => n.id === id) || {}).name || '';
+
+    function renderTabs() {
+      tabsEl.innerHTML = '';
+      notes.forEach(n => {
+        const t = document.createElement('button');
+        t.type = 'button'; t.className = 'np-tab' + (n.id === cur ? ' np-sel' : '');
+        t.textContent = n.name;
+        t.onclick = () => { if (n.id !== cur) switchTo(n.id); };
+        tabsEl.appendChild(t);
+      });
+      const sel = tabsEl.querySelector('.np-sel');
+      if (sel) sel.scrollIntoView({ inline: 'nearest', block: 'nearest' });
+      updTabs();
+      h4.textContent = 'Goosepad' + (SYNCED ? ' · ' + nameOf(cur) : '');
+      delBtn.style.display = cur === 'main' ? 'none' : '';
+    }
+    function syncList(list) {
+      const sig = JSON.stringify(list);
+      if (sig === listSig) return;
+      listSig = sig;
+      notes = list.map(n => ({ id: String(n.id), name: String(n.name).slice(0, 40) }));
+      renderTabs();
+    }
+
+    function push() {
+      if (!SYNCED || sending || !dirty || blocked) return Promise.resolve();
+      const note = cur, html = clean(page.innerHTML);
+      sending = true;
+      return post({ op: 'save', note, html })
+        .then(r => {
+          sending = false;
+          if (note !== cur) return;
+          if (!r.ok) {
+            if (r.error === 'too long') { blocked = true; status.textContent = 'This note is too long to sync. Trim it a little.'; }
+            else if (r.error === 'deleted') { dirty = false; }
+            else if (r.error === 'too many') { blocked = true; status.textContent = 'Notepad limit reached for this chat.'; }
+            else status.textContent = 'Sync problem, retrying...';
+            return;
+          }
+          ver = Math.max(ver, r.v);
+          if (clean(page.innerHTML) === html) { dirty = false; status.textContent = 'Live · saved'; }
+          else return push();
+        })
+        .catch(() => { sending = false; status.textContent = 'Offline. Will retry...'; });
+    }
+    async function settle() {
+      for (let i = 0; i < 60 && sending; i++) await sleep(50);
+      await push();
+    }
+
+    function onEdit() {
+      blank(); saveLocal();
+      dirty = true; blocked = false; lastTyped = Date.now();
+      status.textContent = SYNCED ? 'Saving...' : 'Saved on this device (sync not set up)';
+      clearTimeout(pushTimer); pushTimer = setTimeout(push, PUSH_DELAY);
+    }
+    page.addEventListener('input', onEdit);
+
+    function applyRemote(html) {
+      const h = clean(html);
+      if (h === clean(page.innerHTML)) return;
+      const off = document.activeElement === page ? offsetsOf(page) : null;
+      page.innerHTML = h;
+      if (caretFresh && document.activeElement === page) focusEnd();
+      else if (off) restoreOffsets(page, off);
+      blank(); saveLocal();
+    }
+    function startPoll() {
+      if (!SYNCED) { status.textContent = 'Saved on this device (sync not set up)'; return; }
+      const my = ++loop;
+      (function tick() {
+        if (!open || my !== loop) return;
+        const note = cur;
+        push();
+        fetch(NP_URL + '?chat=' + encodeURIComponent(CHAT) + '&note=' + encodeURIComponent(note) + '&v=' + ver)
+          .then(r => r.json())
+          .then(r => {
+            if (my !== loop || note !== cur) return;
+            if (r.list) syncList(r.list);
+            if (!notes.some(n => n.id === cur)) {
+              dirty = false; status.textContent = 'That notepad was deleted. Switched to Notes.';
+              switchTo('main'); return;
+            }
+            if (ver < 0 && r.v === 0) {
+              ver = 0;
+              if (page.textContent.trim()) { dirty = true; push(); }
+            } else if (r.v > ver && r.html !== undefined) {
+              if (!dirty && Date.now() - lastTyped > TYPING_GRACE) { applyRemote(r.html); ver = r.v; }
+            }
+            if (!dirty && !sending) {
+              status.textContent = 'Live' + (r.u && r.cid && r.cid !== me ? ' · last edit by ' + String(r.u).slice(0, 40) : '');
+            }
+            setTimeout(tick, POLL_MS);
+          })
+          .catch(() => { if (my !== loop) return; status.textContent = 'Offline. Will retry...'; setTimeout(tick, 3000); });
+      })();
+    }
+
+    async function switchTo(id) {
+      clearTimeout(pushTimer);
+      await settle();
+      cur = id; ver = -1; dirty = false; blocked = false; lastTyped = 0;
+      loadLocal(); renderTabs();
+      if (open) { caretFresh = true; focusEnd(); startPoll(); }
+    }
+
+    $('.np-add').onclick = async () => {
+      const def = 'Note ' + (notes.length + 1);
+      const name = await modal({ title: 'New Notepad', text: 'What should this notepad be called?', input: true, value: def, ok: 'Create', label: 'Notepad' });
+      if (name === null) return;
+      const id = uid(), nm = (name || '').trim().slice(0, 40) || def;
+      await settle();
+      try {
+        const r = await post({ op: 'create', note: id, name: nm });
+        if (!r.ok) { status.textContent = r.error === 'too many' ? 'Limit reached (20 notepads per chat).' : 'Could not create that notepad.'; return; }
+      } catch (e) { status.textContent = 'Offline. Could not create notepad.'; return; }
+      notes.push({ id, name: nm }); listSig = '';
+      switchTo(id);
+    };
+    $('.np-rename').onclick = async () => {
+      const id = cur;
+      const name = await modal({ title: 'Rename Notepad', text: 'Give this notepad a new name.', input: true, value: nameOf(id), ok: 'Save', label: 'Notepad' });
+      if (name === null) return;
+      const n = notes.find(x => x.id === id);
+      if (!n) return;
+      n.name = (name || '').trim().slice(0, 40) || n.name; listSig = '';
+      renderTabs();
+      post({ op: 'rename', note: id, name: n.name }).catch(() => { status.textContent = 'Offline. Rename not saved.'; });
+    };
+    delBtn.onclick = async () => {
+      const id = cur;
+      if (id === 'main') return;
+      const yes = await modal({ title: 'Delete Notepad', text: 'Delete "' + nameOf(id) + '" for everyone in this chat?', ok: 'Delete', label: 'Notepad' });
+      if (!yes) return;
+      clearTimeout(pushTimer); dirty = false;
+      try {
+        const r = await post({ op: 'delete', note: id });
+        if (!r.ok) throw new Error('refused');
+      } catch (e) { status.textContent = 'Could not delete that notepad.'; return; }
+      notes = notes.filter(n => n.id !== id); listSig = '';
+      try { localStorage.removeItem(keyOf(id)); } catch (e) {}
+      switchTo('main');
+    };
+
+    const exec = (cmd, val) => {
+      page.focus();
+      if (savedRange) { const s = getSelection(); s.removeAllRanges(); s.addRange(savedRange); }
+      document.execCommand('styleWithCSS', false, false);
+      document.execCommand(cmd, false, val);
+      onEdit(); refresh();
+    };
+    layer.querySelectorAll('.np-fmt').forEach(b => {
+      b.addEventListener('mousedown', e => e.preventDefault());
+      b.addEventListener('click', () => exec(b.dataset.cmd));
+    });
+    const sws = $('.np-sws');
+    COLORS.forEach(c => {
+      const b = document.createElement('button');
+      b.type = 'button'; b.className = 'np-sw'; b.style.background = c; b.title = c;
+      b.addEventListener('mousedown', e => e.preventDefault());
+      b.addEventListener('click', () => { customEl.value = c; exec('foreColor', c); });
+      sws.appendChild(b);
+    });
+    customEl.addEventListener('input', () => exec('foreColor', customEl.value));
+
+    function refresh() {
+      layer.querySelectorAll('.np-fmt').forEach(b => {
+        let on = false; try { on = document.queryCommandState(b.dataset.cmd); } catch (e) {}
+        b.classList.toggle('np-act', on);
+      });
+    }
+    document.addEventListener('selectionchange', () => {
+      const s = getSelection();
+      if (!s.rangeCount || !page.contains(s.anchorNode)) return;
+      savedRange = s.getRangeAt(0).cloneRange();
+      refresh();
+    });
+
+    page.addEventListener('paste', e => {
+      e.preventDefault();
+      document.execCommand('insertText', false, (e.clipboardData || window.clipboardData).getData('text/plain'));
+    });
+    page.addEventListener('keydown', e => e.stopPropagation());
+
+    $('.np-clear').onclick = async () => {
+      const yes = await modal({ title: 'Clear Notepad', text: 'Clear "' + nameOf(cur) + '" for everyone in this chat?', ok: 'Clear it', label: 'Notepad' });
+      if (!yes) return;
+      page.innerHTML = ''; onEdit();
+    };
+
+    btn.onclick = () => {
+      const b = document.querySelector('.chatbox-tab-button[data-tab="' + el.id + '"]');
+      h2.textContent = b ? b.textContent.trim() : 'Chatbox';
+      cur = 'main'; ver = -1; dirty = false; blocked = false; listSig = '';
+      loadLocal(); renderTabs();
+      layer.classList.add('np-on'); open = true; caretFresh = true; focusEnd();
+      startPoll();
+    };
+    $('.np-back').onclick = () => {
+      clearTimeout(pushTimer); push();
+      open = false; loop++;
+      layer.classList.remove('np-on');
+    };
+  }
+
+  function scan() { document.querySelectorAll(CHATBOX_SELECTOR).forEach(el => { attach(el); attachNotes(el); }); }
   function start() {
     scan();
     const host = document.querySelector('.chatbox-tab-pages') || document.body;
@@ -6015,7 +6496,7 @@
         const ogName = getCookie("nicked-account");
         if (ogName) {
             document.cookie = `dev-username=${ogName}; path=/;`;
-        } 
+        }
         document.cookie = "nicked-account=; expires=Thu, 01 Jan 1970 00:00:00 UTC; path=/;";
         document.cookie = "is-admin=true; path=/;";
         window.location.reload();
@@ -6129,6 +6610,13 @@
             line-height: 1;
             cursor: pointer;
             transition: background-color 0.2s ease, box-shadow 0.2s ease;
+        }
+
+        #chatbox-sidebar-toggle {
+            margin: 0 !important;
+            border-radius: 0 !important;
+            color: #111 !important;
+            font-weight: normal;
         }
 
         #chatbox-sidebar-toggle:hover {
@@ -6504,5 +6992,28 @@
         <h1 class="f1">The Goose Site Legacy</h1>
     </footer>
     
+<script>
+(function () {
+    const KEY = 'chatbox-sidebar-collapsed';
+    function init() {
+        const layout = document.querySelector('.chatbox-tabs-layout');
+        const btn = document.getElementById('chatbox-sidebar-toggle');
+        if (!layout || !btn) return;
+        function set(collapsed, save) {
+            layout.classList.toggle('sidebar-collapsed', collapsed);
+            btn.textContent = collapsed ? '\u203A' : '\u2039';
+            btn.title = collapsed ? 'Expand sidebar' : 'Collapse sidebar';
+            btn.setAttribute('aria-expanded', String(!collapsed));
+            if (save) { try { localStorage.setItem(KEY, collapsed ? '1' : '0'); } catch (e) {} }
+        }
+        btn.addEventListener('click', () => set(!layout.classList.contains('sidebar-collapsed'), true));
+        let saved = null;
+        try { saved = localStorage.getItem(KEY); } catch (e) {}
+        set(saved === '1', false);
+    }
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
+    else init();
+})();
+</script>
 </body>
 </html>
