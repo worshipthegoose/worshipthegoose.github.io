@@ -1,3 +1,4 @@
+<!-- SORRY BLOCK GOOSE TOOK OVER THE PROGRAM AND STARTED MAKING EDITS -->
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -120,10 +121,89 @@
             return `${CHATS_GAS_URL}?action=messages&chat=${encodeURIComponent(chat.id)}&username=${encodeURIComponent(getCookie("dev-username") || "")}`;
         }
 
-        function chatPost(chat, body) {
+        const textEnc = new TextEncoder();
+        const textDec = new TextDecoder();
+        const keyCache = {};
+        const plainCache = new Map();
+
+        function toB64(buf) {
+            let s = "";
+            new Uint8Array(buf).forEach(b => s += String.fromCharCode(b));
+            return btoa(s);
+        }
+
+        function fromB64(str) {
+            return Uint8Array.from(atob(str), c => c.charCodeAt(0));
+        }
+
+        const CHAT_SECRET = "A_uzVp6_n8IDu7UhPSV_Qh2gF_J7HSCB-frMEy4zP1s";
+
+        async function getChatKey(chat) {
+            if (keyCache[chat.key]) return keyCache[chat.key];
+
+            const raw = await crypto.subtle.digest("SHA-256", textEnc.encode(CHAT_SECRET + ":" + chat.key));
+
+            keyCache[chat.key] = await crypto.subtle.importKey("raw", raw, { name: "AES-GCM" }, false, ["encrypt", "decrypt"]);
+
+            return keyCache[chat.key];
+        }
+
+        async function encryptMessage(text, key) {
+            const iv = crypto.getRandomValues(new Uint8Array(12));
+            const cipher = await crypto.subtle.encrypt({ name: "AES-GCM", iv: iv }, key, textEnc.encode(text));
+            return "enc1:" + toB64(iv) + ":" + toB64(cipher);
+        }
+
+        async function decryptMessage(raw, key) {
+            if (plainCache.has(raw)) return plainCache.get(raw);
+
+            try {
+                const parts = raw.split(":");
+                const plain = textDec.decode(
+                    await crypto.subtle.decrypt({ name: "AES-GCM", iv: fromB64(parts[1]) }, key, fromB64(parts[2]))
+                );
+                plainCache.set(raw, plain);
+                return plain;
+            } catch (e) {
+                return null;
+            }
+        }
+
+        async function decryptAll(data, key) {
+            let seen = 0;
+            let bad = 0;
+
+            for (const d of data) {
+                const raw = String(d.message || "");
+
+                if (!raw.startsWith("enc1:")) continue;
+
+                seen++;
+                const plain = await decryptMessage(raw, key);
+
+                if (plain === null) {
+                    bad++;
+                    d.message = "[can't decrypt]";
+                } else {
+                    d.message = plain;
+                }
+            }
+
+            return seen > 0 && bad === seen;
+        }
+
+        async function chatPost(chat, body) {
+            let outgoing = body;
+
+            if (typeof body.message === "string") {
+                const key = await getChatKey(chat);
+
+                outgoing = Object.assign({}, body, { message: await encryptMessage(body.message, key) });
+            }
+
             const payload = chat.custom
-                ? Object.assign({ chat: chat.id, username: getCookie("dev-username") || "Anonymous" }, body)
-                : body;
+                ? Object.assign({ chat: chat.id, username: getCookie("dev-username") || "Anonymous" }, outgoing)
+                : outgoing;
 
             return fetch(chat.url, {
                 method: "POST",
@@ -1104,8 +1184,11 @@
             return wrapper;
         }
 
-        function buildQuote(message) {
-            let quote = String(message || "")
+        async function buildQuote(message) {
+            alert(message);
+            var chatKey = await getChatKey(chat);
+            const $message = decryptMessage(message, chatKey);
+            let quote = String($message || "")
                 .replace(/\[reply=[^\]]*\]/gi, "")
                 .replace(/\[image=[^\]]*\]/gi, "(image)")
                 .replace(/\[safehtml]*\]/gi, "(custom embed)")
@@ -1860,6 +1943,16 @@
 
                 if (!Array.isArray(data)) {
                     container.innerHTML = "<p style='color:red;-webkit-text-stroke:0.75px #111;'>Error: Invalid data structure received.</p>";
+                    return;
+                }
+
+                var chatKey = await getChatKey(chat);
+
+                const allFailed = await decryptAll(data, chatKey);
+
+                if (allFailed) {
+                    container.innerHTML = "<p style='color:#222'>Couldn't decrypt this chat's messages.</p>";
+                    chat.lastData = "";
                     return;
                 }
 
@@ -5813,7 +5906,9 @@
     @media (prefers-reduced-motion: reduce) { .np-layer, .np-layer.np-on { transition: none !important; } }
 </style>
 
-<script>
+<script class="shiddy-script">
+
+/* DO NOT USE DOMCONTENTLOADED!!! RUN IMMEDIATELY TO AVOID ATTACKS */
 (function () {
   const API_URL = 'https://script.google.com/macros/s/AKfycbz-DeI74L0yubvlkIidmD_Y8LB-8lpXU0ec9HjCZ5m0X_nUf9NSe5WsF8uMaunoi3NH2Q/exec';
   const CHATBOX_SELECTOR = '.chatbox-tab-page';
