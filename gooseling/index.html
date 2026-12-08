@@ -191,7 +191,7 @@
         
             var $return = seen > 0 && bad === seen;
             // alert($return)
-            // return $return;
+            return $return;
         }
 
         async function chatPost(chat, body) {
@@ -1186,7 +1186,7 @@
             return wrapper;
         }
 
-        async function buildQuote(message) {
+        function buildQuote(message) {
             let quote = String(message || "")
                 .replace(/\[reply=[^\]]*\]/gi, "")
                 .replace(/\[image=[^\]]*\]/gi, "(image)")
@@ -1199,7 +1199,7 @@
             if (quote.length > 60) {
                 quote = quote.slice(0, 60).trim() + "...";
             }
-
+            alert(quote)
             return quote;
         }
 
@@ -1210,8 +1210,9 @@
             let token = `[reply=@${post.username}] `;
 
             if ((canUseHeaders(getCookie("dev-username"))) || (isAdmin() && !showAdminFeatures())) {
-                const quote = buildQuote(post.message);
+                const quote = buildQuote(String(post.message));
                 if (quote) {
+                    alert(quote)
                     token = `[reply=@${post.username} quote=${quote}] `;
                 }
             }
@@ -2029,7 +2030,7 @@
             } catch (err) {
                 console.error("Fetch error:", err);
                 if (true) {
-                    container.innerHTML = `<b class="bubble-bubble message-name">No internet. Hold on a goose... ${error}</b>`;
+                    container.innerHTML = `<b class="bubble-bubble message-name">No internet. Hold on a goose...</b>`;
                 }
                     chat.retryCount = (chat.retryCount || 0) + 1;
                     var delay = Math.min(1000 * 2 ** chat.retryCount, 15000); 
@@ -5888,6 +5889,8 @@
         background-attachment: local;
     }
     .np-page.np-blank::before { content: attr(data-placeholder); color: #999; pointer-events: none; }
+    .np-embed { display: inline-block; vertical-align: top; max-width: 100%; }
+    .np-embed iframe { max-width: 100%; border: 1px solid #999; }
     .np-status { flex: none; font-size: 11px; color: #444; user-select: none; background: gainsboro; padding: 3px; text-align: center; }
 
     .np-tabsrow { flex: none; display: flex; align-items: stretch; background: #e2dddd; border-bottom: 1px solid #ccc; }
@@ -6183,7 +6186,7 @@
             statusEl.textContent = 'Live';
             setTimeout(tick, 800);
           })
-          .catch((error) => { if (my !== loop) return; statusEl.textContent = `No internet. Hold on a goose... (${error})`; setTimeout(tick, 3000); });
+          .catch(() => { if (my !== loop) return; statusEl.textContent = 'No internet. Hold on a goose...'; setTimeout(tick, 3000); });
       })();
     }
 
@@ -6243,9 +6246,70 @@
   const NP_URL = 'https://script.google.com/macros/s/AKfycbzAYjtHPyd8BrnBebGG91S4zzPD008kKNnm-Vwp9Mqfrinf9YXXWBCzu52PguzXXvuXfQ/exec';
 
   const SYNCED = /^https:\/\/script\.google\.com\//.test(NP_URL);
-  const ALLOWED = new Set(['B', 'STRONG', 'I', 'EM', 'U', 'FONT', 'DIV', 'P', 'BR', 'IFRAME']);
+  const ALLOWED = new Set(['B', 'STRONG', 'I', 'EM', 'U', 'FONT', 'DIV', 'P', 'BR']);
   const POLL_MS = 1200, PUSH_DELAY = 700, TYPING_GRACE = 1500;
   const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+  const IF_ATTRS = ['src','width','height','title','name','allow','allowfullscreen','loading'];
+  const IFRAME_RE = /<iframe\b[^<>]*>[\s\S]*?<\/iframe\s*>/i;
+
+  function safeIframe(n) {
+    let u;
+    try { u = new URL(n.getAttribute('src') || '', location.href); } catch (e) { return null; }
+    if (!/^https?:$/.test(u.protocol) || u.origin === location.origin) return null;
+    const f = document.createElement('iframe');
+    IF_ATTRS.forEach(a => { if (n.hasAttribute(a)) f.setAttribute(a, n.getAttribute(a)); });
+    f.setAttribute('src', u.href);
+    f.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-popups allow-forms allow-presentation');
+    f.setAttribute('referrerpolicy', 'no-referrer');
+    return f;
+  }
+
+  function wrapEmbed(f) {
+    const w = document.createElement('span');
+    w.className = 'np-embed';
+    w.contentEditable = 'false';
+    w.appendChild(f);
+    return w;
+  }
+
+  function embedify(root, keepCaret) {
+    root.querySelectorAll('iframe').forEach(f => {
+      if (!f.closest('.np-embed')) f.replaceWith(wrapEmbed(f));
+    });
+
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
+      acceptNode: t => t.parentElement.closest('.np-embed') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT
+    });
+    const nodes = [];
+    let t;
+    while ((t = walker.nextNode())) nodes.push(t);
+
+    let lastEmbed = null;
+    nodes.forEach(node => {
+      let m;
+      while ((m = IFRAME_RE.exec(node.nodeValue))) {
+        const parsed = new DOMParser().parseFromString(m[0], 'text/html').body.firstChild;
+        const f = parsed && parsed.tagName === 'IFRAME' ? safeIframe(parsed) : null;
+        if (!f) break;
+        const after = node.splitText(m.index + m[0].length);
+        const mid = node.splitText(m.index);
+        const el = wrapEmbed(f);
+        mid.replaceWith(el);
+        lastEmbed = el;
+        node = after;
+      }
+    });
+
+    if (keepCaret && lastEmbed) {
+      const r = document.createRange();
+      r.setStartAfter(lastEmbed);
+      r.collapse(true);
+      const s = getSelection();
+      s.removeAllRanges();
+      s.addRange(r);
+    }
+  }
 
   function clean(html) { // basically clears stuff
     const parser = new DOMParser().parseFromString(html || '', 'text/html');
@@ -6254,6 +6318,11 @@
       src.childNodes.forEach(n => {
         if (n.nodeType === 3) dst.appendChild(document.createTextNode(n.nodeValue));
         else if (n.nodeType === 1) {
+          if (n.tagName === 'IFRAME') {
+            const f = safeIframe(n);
+            if (f) dst.appendChild(f);
+            return;
+          }
           if (!ALLOWED.has(n.tagName)) return walk(n, dst);
           const c = document.createElement(n.tagName.toLowerCase());
           if (n.tagName === 'FONT') {
@@ -6362,7 +6431,7 @@
 
     const blank = () => page.classList.toggle('np-blank', !page.textContent.trim());
     const saveLocal = () => { try { localStorage.setItem(keyOf(cur), clean(page.innerHTML)); } catch (e) {} };
-    const loadLocal = () => { let h = ''; try { h = localStorage.getItem(keyOf(cur)) || ''; } catch (e) {} page.innerHTML = clean(h); blank(); };
+    const loadLocal = () => { let h = ''; try { h = localStorage.getItem(keyOf(cur)) || ''; } catch (e) {} page.innerHTML = clean(h); embedify(page, false); blank(); };
     const nameOf = id => (notes.find(n => n.id === id) || {}).name || '';
 
     function renderTabs() {
@@ -6415,6 +6484,7 @@
     }
 
     function onEdit() {
+      embedify(page, true);
       blank(); saveLocal();
       dirty = true; blocked = false; lastTyped = Date.now();
       status.textContent = SYNCED ? 'Saving...' : 'Saved on this device (sync not set up)';
@@ -6422,11 +6492,51 @@
     }
     page.addEventListener('input', onEdit);
 
+    function unembed(wrap) {
+      const f = wrap.querySelector('iframe').cloneNode(false);
+      f.removeAttribute('sandbox');
+      f.removeAttribute('referrerpolicy');
+      const txt = document.createTextNode(f.outerHTML.slice(0, -1));
+      wrap.replaceWith(txt);
+      const r = document.createRange();
+      r.setStart(txt, txt.length);
+      r.collapse(true);
+      const s = getSelection();
+      s.removeAllRanges();
+      s.addRange(r);
+      onEdit();
+    }
+
+    function adjacentEmbed(back) {
+      const s = getSelection();
+      if (!s.rangeCount || !s.isCollapsed) return null;
+      const c = s.getRangeAt(0).startContainer;
+      const o = s.getRangeAt(0).startOffset;
+      let node;
+      if (c.nodeType === 3) {
+        if (back ? o > 0 : o < c.nodeValue.length) return null;
+        node = back ? c.previousSibling : c.nextSibling;
+      } else {
+        node = c.childNodes[back ? o - 1 : o];
+      }
+      return node && node.classList && node.classList.contains('np-embed') ? node : null;
+    }
+
+    page.addEventListener('keydown', e => {
+      if (e.key !== 'Backspace' && e.key !== 'Delete') return;
+      const w = adjacentEmbed(e.key === 'Backspace');
+      if (w) {
+        e.preventDefault();
+        unembed(w);
+      }
+    });
+
     function applyRemote(html) {
       const h = clean(html);
       if (h === clean(page.innerHTML)) return;
       const off = document.activeElement === page ? offsetsOf(page) : null;
       page.innerHTML = h;
+      embedify(page, false);
       if (caretFresh && document.activeElement === page) focusEnd();
       else if (off) restoreOffsets(page, off);
       blank(); saveLocal();
