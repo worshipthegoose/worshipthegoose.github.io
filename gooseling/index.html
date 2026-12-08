@@ -188,8 +188,10 @@
                     d.message = plain;
                 }
             }
-
-            return seen > 0 && bad === seen;
+        
+            var $return = seen > 0 && bad === seen;
+            alert($return)
+            return $return;
         }
 
         async function chatPost(chat, body) {
@@ -1185,10 +1187,7 @@
         }
 
         async function buildQuote(message) {
-            alert(message);
-            var chatKey = await getChatKey(chat);
-            const $message = decryptMessage(message, chatKey);
-            let quote = String($message || "")
+            let quote = String(message || "")
                 .replace(/\[reply=[^\]]*\]/gi, "")
                 .replace(/\[image=[^\]]*\]/gi, "(image)")
                 .replace(/\[safehtml]*\]/gi, "(custom embed)")
@@ -1256,7 +1255,7 @@
             }
         }
 
-        function renderChatMessage(message, username) {
+        function renderChatMessage(message, username, isEncrypt) {
             const fragment = document.createDocumentFragment();
             const regex = /\[image=([^\]]+)\]|\[reply=(@?[^\s\]]+)(?:\s+quote=([^\]]*))?\]|\[newline\]/gi;
 
@@ -1558,6 +1557,7 @@
             const footer = document.createElement("div");
             footer.className = "chat-bubble-footer";
             if (!post.pendingId) {
+                //if 
                 footer.appendChild(createReplyButton(post, chat.inputId));
 
                 if (showAdminFeatures()) {
@@ -2022,7 +2022,7 @@
                     return;
                 }
 
-                renderChat(chat, container, data);
+                renderChat(chat, container, data, isEncrypt);
 
                 updateAdminFeatures(false);
 
