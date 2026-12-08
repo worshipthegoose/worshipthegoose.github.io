@@ -1199,7 +1199,7 @@
             if (quote.length > 60) {
                 quote = quote.slice(0, 60).trim() + "...";
             }
-            alert(quote)
+            if (false) alert(quote)
             return quote;
         }
 
@@ -1212,7 +1212,7 @@
             if ((canUseHeaders(getCookie("dev-username"))) || (isAdmin() && !showAdminFeatures())) {
                 const quote = buildQuote(String(post.message));
                 if (quote) {
-                    alert(quote)
+                    if (false) alert(quote)
                     token = `[reply=@${post.username} quote=${quote}] `;
                 }
             }
