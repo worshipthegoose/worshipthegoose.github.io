@@ -2047,7 +2047,7 @@
                         if (gooseInput) gooseInput.disabled = true;
                         if (gooseSend) gooseSend.disabled = true;
                         if (gooseClear) gooseClear.disabled = true;
-                        container.innerHTML = "<p style='color:#222'>The Goose Chatbox has been paused by the administrators due to an unknown reason. We're sorry for the inconvenience, and it should be up and running soon.</p>"
+                        container.innerHTML = "<p class=\"bubble-bubble\" style='font-weight:bold;padding:5px;color:#222'>\"Goose Chat\" has been paused by the administrators due to an unknown reason. We're sorry for the inconvenience, and it should be up and running soon.</p>"
                     } else if (gooseSend && !gooseSend.classList.contains("send-button-active")) {
                         if (gooseClear) gooseClear.disabled = false;
                         if (gooseInput) gooseInput.disabled = false;
@@ -2123,7 +2123,7 @@
                 if (clear) clear.disabled = true;
 
                 if (container) {
-                    container.innerHTML = "<p style='color:#222'>Custom Chatboxes have been paused by the administrators due to an unknown reason. We're sorry for the inconvenience, and it should be up and running soon.</p>";
+                    container.innerHTML = "<p class='bubble-bubble' style='font-weight:bold;padding:5px;color:#222'>Custom Chatboxes have been paused by the administrators due to an unknown reason. We're sorry for the inconvenience, and it should be up and running soon.</p>";
                 }
 
                 chat.lastData = "";
