@@ -37,7 +37,7 @@
         let pollTick = 0;
         const admins = ["thegoose", "thenumberonegooseling", "agooseworshipper", "laureline"];
         const deluxeUsers = ["goosercooper"]
-        const usernames = ["thenumberonegooseling", "thegoose", "agooseworshipper", "thenumberonestandard", "antigooseling", "laureline", "robogoose", "goosercooper", "goseultimate", "eshigoose"];
+        const usernames = ["thenumberonegooseling", "thegoose", "agooseworshipper", "antigooseling", "laureline", "robogoose", "goosercooper", "goseultimate", "eshigoose"];
         const SAFEHTML_CUTOFF = new Date("2026-11-05T00:00:00-08:00").getTime();
         function isGrandfathered(post) {
             const time = post && post.timestamp ? new Date(post.timestamp).getTime() : NaN;
@@ -2147,6 +2147,14 @@
             const text = document.getElementById("pause-modal-text");
             const confirmButton = document.getElementById("pause-confirm-button");
 
+            document.body.classList.toggle("goose-paused", pauseGooseChat);
+            if (pauseGooseChat) {
+                document.querySelectorAll(
+                    ".chatbox-tab-page:not(#chatbox-main) .gw-layer.gw-on .gw-back, " +
+                    ".chatbox-tab-page:not(#chatbox-main) .np-layer.np-on .np-back"
+                ).forEach(btn => btn.click());
+            }
+
             document.querySelectorAll("#pause-chat-loser, .custom-pause-button").forEach(pauseButton => {
                 pauseButton.textContent = pauseGooseChat ? "✦ Resume" : "✦ Pause";
             });
@@ -3859,6 +3867,12 @@
             background: rgba(0, 0, 0, 0.45);
             backdrop-filter: blur(6px);
             -webkit-backdrop-filter: blur(6px);
+        }
+
+        body.goose-paused .chatbox-tab-page:not(#chatbox-main) .gw-open,
+        body.goose-paused .chatbox-tab-page:not(#chatbox-main) .gw-layer,
+        body.goose-paused .chatbox-tab-page:not(#chatbox-main) .np-layer {
+            display: none !important;
         }
 
         .edit-modal {
@@ -5821,8 +5835,6 @@
         .gw-layer, .gw-layer.gw-on, .gw-open, .gw-tip { transition: none !important; }
     }
 
-    /* ======== Shared Notepad ======== */
-    /* reuses .gw-open for the faded "✎ draw" look; both buttons live in .gw-menu (a plain vertical list) */
 
     .np-layer {
         position: absolute; inset: 0; z-index: 50; min-height: 340px; box-sizing: border-box;
@@ -6379,6 +6391,7 @@
     const btn = document.createElement('button');
     btn.className = 'gw-open np-open'; btn.type = 'button';
     btn.textContent = '✐ notes'; btn.title = 'Open custom notepads...';
+
 
     const layer = document.createElement('div');
     layer.className = 'np-layer';
@@ -7121,7 +7134,7 @@
         <div id="pause-modal" class="edit-modal" role="dialog" aria-modal="true" aria-labelledby="pause-modal-title">
             <p><span class="modal-disclaimer-fine">Administrator Control</span></p>
             <h2 id="pause-modal-title">Pause Chat</h2>
-            <p id="pause-modal-text">Are you sure you want to pause The Goose Chatbox - Goose Chat?</p>
+            <p id="pause-modal-text">Are you sure you want to pause The Gooseling Chatbox? (excludes Admin Chat)</p>
             <div class="edit-modal-buttons">
                 <button type="button" id="pause-cancel-button">Cancel</button>
                 <button type="button" id="pause-confirm-button">Pause</button>
